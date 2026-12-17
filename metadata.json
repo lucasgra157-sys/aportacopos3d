@@ -1,0 +1,6 @@
+{
+  "name": "Bichinhos de Crochê Studio Kids",
+  "description": "Crie vídeos encantadores para o YouTube Kids com até 8 bichinhos de crochê coloridos da mesma espécie recebendo copos únicos com texturas e desenhos divertidos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

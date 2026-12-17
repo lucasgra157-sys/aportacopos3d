@@ -1,0 +1,189 @@
+import * as THREE from 'three';
+import type { CupDesignPreset, CupShapeId, LatteArtId } from '../types/studio';
+import { TextureLibrary } from './textures';
+
+export interface CupActor {
+  index: number;
+  design: CupDesignPreset;
+  latteArt: { id: LatteArtId; label: string };
+  group: THREE.Group;
+  drinkMesh: THREE.Mesh;
+  visible: boolean;
+  landed: boolean;
+  dropProgress: number;
+  startPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  targetRotY: number;
+  bouncePhase: number;
+}
+
+function getProfilePoints(shape: CupShapeId): {
+  pts: THREE.Vector2[];
+  rimY: number;
+  rimR: number;
+  handleX: number;
+  handleY: number;
+} {
+  if (shape === 'chubby') {
+    const pts = [
+      [0, 0],
+      [0.54, 0],
+      [0.68, 0.08],
+      [0.78, 0.35],
+      [0.79, 0.65],
+      [0.72, 0.92],
+      [0.7, 0.98],
+      [0.65, 0.98],
+      [0.63, 0.88],
+      [0.69, 0.55],
+      [0.62, 0.14],
+      [0.45, 0.08],
+      [0, 0.08],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    return { pts, rimY: 0.98, rimR: 0.68, handleX: 0.76, handleY: 0.54 };
+  }
+
+  if (shape === 'tall') {
+    const pts = [
+      [0, 0],
+      [0.56, 0],
+      [0.62, 0.06],
+      [0.66, 0.35],
+      [0.71, 0.85],
+      [0.74, 1.18],
+      [0.71, 1.21],
+      [0.67, 1.18],
+      [0.64, 0.85],
+      [0.58, 0.14],
+      [0.45, 0.08],
+      [0, 0.08],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    return { pts, rimY: 1.2, rimR: 0.7, handleX: 0.69, handleY: 0.72 };
+  }
+
+  if (shape === 'fluted') {
+    const pts = [
+      [0, 0],
+      [0.52, 0],
+      [0.6, 0.06],
+      [0.65, 0.25],
+      [0.72, 0.45],
+      [0.69, 0.66],
+      [0.77, 0.88],
+      [0.8, 1.02],
+      [0.76, 1.05],
+      [0.71, 1.01],
+      [0.66, 0.78],
+      [0.6, 0.14],
+      [0.45, 0.08],
+      [0, 0.08],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    return { pts, rimY: 1.04, rimR: 0.76, handleX: 0.71, handleY: 0.58 };
+  }
+
+  // classic mug
+  const pts = [
+    [0, 0],
+    [0.6, 0],
+    [0.68, 0.05],
+    [0.72, 0.22],
+    [0.74, 0.9],
+    [0.74, 1.04],
+    [0.71, 1.07],
+    [0.67, 1.04],
+    [0.66, 0.88],
+    [0.63, 0.14],
+    [0.48, 0.08],
+    [0, 0.08],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  return { pts, rimY: 1.06, rimR: 0.705, handleX: 0.73, handleY: 0.6 };
+}
+
+export function buildPatternedCup(
+  index: number,
+  design: CupDesignPreset,
+  latteArt: { id: LatteArtId; label: string },
+  texLib: TextureLibrary,
+  castShadows: boolean,
+): CupActor {
+  const group = new THREE.Group();
+  const { pts, rimY, rimR, handleX, handleY } = getProfilePoints(design.shape);
+  const { map, bumpMap } = texLib.getCupTextures(design);
+
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    map,
+    bumpMap,
+    bumpScale: design.bumpIntensity,
+    roughness: design.roughness,
+    clearcoat: design.clearcoat,
+    clearcoatRoughness: 0.18,
+    side: THREE.DoubleSide,
+  });
+
+  const bodyGeo = new THREE.LatheGeometry(pts, 48);
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  bodyMesh.castShadow = castShadows;
+  bodyMesh.receiveShadow = castShadows;
+  group.add(bodyMesh);
+
+  // Colored accent rim
+  const rimMat = new THREE.MeshPhysicalMaterial({
+    color: design.rimColor,
+    roughness: 0.25,
+    clearcoat: 0.85,
+  });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(rimR, 0.032, 10, 48), rimMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = rimY;
+  rim.castShadow = castShadows;
+  group.add(rim);
+
+  // Handle in matching rim accent or glazed base
+  const handleMat = new THREE.MeshPhysicalMaterial({
+    color: design.rimColor,
+    roughness: design.roughness * 0.85,
+    clearcoat: Math.max(0.4, design.clearcoat),
+  });
+  const handle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.28, 0.068, 12, 24, Math.PI * 1.15),
+    handleMat,
+  );
+  handle.position.set(handleX, handleY, 0);
+  handle.rotation.z = -Math.PI * 0.575;
+  handle.castShadow = castShadows;
+  handle.receiveShadow = castShadows;
+  group.add(handle);
+
+  // Coffee crema + famous café latte art drawing on top
+  const latteTex = texLib.getLatteArtTexture(latteArt.id, design.drinkColor);
+  const drink = new THREE.Mesh(
+    new THREE.CircleGeometry(rimR - 0.055, 40),
+    new THREE.MeshPhysicalMaterial({
+      map: latteTex,
+      roughness: 0.42,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.25,
+    }),
+  );
+  drink.rotation.x = -Math.PI / 2;
+  drink.rotation.z = ((index * 1.1) % 1.4) - 0.7;
+  drink.position.y = rimY - 0.14;
+  group.add(drink);
+
+  group.visible = false;
+
+  return {
+    index,
+    design,
+    latteArt,
+    group,
+    drinkMesh: drink,
+    visible: false,
+    landed: false,
+    dropProgress: 0,
+    startPos: new THREE.Vector3(),
+    targetPos: new THREE.Vector3(),
+    targetRotY: -0.25 + (index % 3) * 0.18,
+    bouncePhase: 0,
+  };
+}
