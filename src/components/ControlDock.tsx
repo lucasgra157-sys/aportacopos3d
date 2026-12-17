@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Search,
   Square,
   Subtitles,
   Video,
@@ -30,6 +31,7 @@ interface ControlDockProps {
   onResetCamera: () => void;
   onStartRecording: () => void;
   onStopRecording: () => void;
+  onOpenSeo: () => void;
 }
 
 const PACE_OPTIONS: { id: PaceSpeed; label: string }[] = [
@@ -53,6 +55,7 @@ export function ControlDock({
   onResetCamera,
   onStartRecording,
   onStopRecording,
+  onOpenSeo,
 }: ControlDockProps) {
   return (
     <div
@@ -144,6 +147,15 @@ export function ControlDock({
                 <span>Baixar Vídeo</span>
               </a>
             )}
+
+            <button
+              type="button"
+              onClick={onOpenSeo}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#3b2a1c] hover:bg-[#2a1d12] text-[#fff8ec] text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b2a1c]"
+            >
+              <Search className="w-4 h-4" />
+              <span>SEO YouTube</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5">

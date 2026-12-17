@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
+import { YouTubeSeoModal } from './components/YouTubeSeoModal';
 import { SPECIES_LIST } from './data/presets';
 import { CrochetStageManager } from './three/CrochetStageManager';
 import type { PaceSpeed, SpeciesId, StudioState } from './types/studio';
@@ -25,6 +26,7 @@ export default function App() {
 
   const [state, setState] = useState<StudioState>(INITIAL_STATE);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [seoOpen, setSeoOpen] = useState(false);
   const [contextError, setContextError] = useState<string | null>(null);
   const [downloadReady, setDownloadReady] = useState<{
     url: string;
@@ -210,6 +212,20 @@ export default function App() {
         onResetCamera={handleResetCamera}
         onStartRecording={handleStartRecording}
         onStopRecording={handleStopRecording}
+        onOpenSeo={() => setSeoOpen(true)}
+      />
+
+      {/* Ready-to-use YouTube Video SEO Studio modal */}
+      <YouTubeSeoModal
+        open={seoOpen}
+        species={state.species}
+        count={state.count}
+        pace={state.pace}
+        latteArtLabels={managerRef.current?.getCupLatteLabels() ?? []}
+        onCaptureThumbnail={(headline) =>
+          managerRef.current?.captureThumbnailDataUrl(headline) ?? ''
+        }
+        onClose={() => setSeoOpen(false)}
       />
     </main>
   );

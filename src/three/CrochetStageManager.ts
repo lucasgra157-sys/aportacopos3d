@@ -595,6 +595,63 @@ export class CrochetStageManager {
     }
   }
 
+  getCupLatteLabels(): string[] {
+    return this.cups.map((c) => c.latteArt.label);
+  }
+
+  captureThumbnailDataUrl(headline?: string): string {
+    // Draw fresh frame right before reading pixels (drawing buffer clears after show)
+    this.renderer.render(this.scene, this.camera);
+
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 1280;
+    thumbCanvas.height = 720;
+    const ctx = thumbCanvas.getContext('2d');
+    if (!ctx) return '';
+
+    const glCanvas = this.renderer.domElement;
+    const sw = glCanvas.width;
+    const sh = glCanvas.height;
+    if (sw > 0 && sh > 0) {
+      const srcAsp = sw / sh;
+      const dstAsp = 1280 / 720;
+      let sx = 0;
+      let sy = 0;
+      let cropW = sw;
+      let cropH = sh;
+      if (srcAsp > dstAsp) {
+        cropW = sh * dstAsp;
+        sx = (sw - cropW) * 0.5;
+      } else {
+        cropH = sw / dstAsp;
+        sy = (sh - cropH) * 0.5;
+      }
+      ctx.drawImage(glCanvas, sx, sy, cropW, cropH, 0, 0, 1280, 720);
+    }
+
+    if (headline && headline.trim()) {
+      const text = headline.trim();
+      ctx.save();
+      ctx.font = '700 62px Fredoka, Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      // Bold YouTube Kids thumbnail drop shadow + crisp dark outline + bright cream fill
+      ctx.shadowColor = 'rgba(28, 16, 8, 0.55)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 6;
+      ctx.lineWidth = 14;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#3b2a1c';
+      ctx.strokeText(text, 640, 34);
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = '#ffd94a';
+      ctx.fillText(text, 640, 34);
+      ctx.restore();
+    }
+
+    return thumbCanvas.toDataURL('image/png');
+  }
+
   private getWideDistance(asp: number): number {
     const baseDist = this.count <= 4 ? 12.2 : 14.8;
     return baseDist * Math.max(1, 1.05 / asp);
