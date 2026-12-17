@@ -3,12 +3,18 @@ import { ControlDock } from './components/ControlDock';
 import { YouTubeSeoModal } from './components/YouTubeSeoModal';
 import { SPECIES_LIST } from './data/presets';
 import { CrochetStageManager } from './three/CrochetStageManager';
-import type { PaceSpeed, SpeciesId, StudioState } from './types/studio';
+import type {
+  PaceSpeed,
+  SpeciesId,
+  StudioState,
+  YarnTone,
+} from './types/studio';
 
 const INITIAL_STATE: StudioState = {
   species: 'sapo',
   count: 8,
   pace: 'normal',
+  yarnTone: 'vivid',
   phase: 'adding-animals',
   isPlaying: true,
   isRecording: false,
@@ -102,6 +108,10 @@ export default function App() {
 
   const handlePaceChange = useCallback((pace: PaceSpeed) => {
     managerRef.current?.setPace(pace);
+  }, []);
+
+  const handleYarnToneChange = useCallback((tone: YarnTone) => {
+    managerRef.current?.setYarnTone(tone);
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -207,6 +217,7 @@ export default function App() {
         onSpeciesChange={handleSpeciesChange}
         onCountChange={handleCountChange}
         onPaceChange={handlePaceChange}
+        onYarnToneChange={handleYarnToneChange}
         onToggleMute={handleToggleMute}
         onToggleCaptions={handleToggleCaptions}
         onResetCamera={handleResetCamera}

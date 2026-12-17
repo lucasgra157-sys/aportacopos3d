@@ -14,7 +14,12 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { SPECIES_LIST } from '../data/presets';
-import type { PaceSpeed, SpeciesId, StudioState } from '../types/studio';
+import type {
+  PaceSpeed,
+  SpeciesId,
+  StudioState,
+  YarnTone,
+} from '../types/studio';
 
 interface ControlDockProps {
   state: StudioState;
@@ -26,6 +31,7 @@ interface ControlDockProps {
   onSpeciesChange: (species: SpeciesId) => void;
   onCountChange: (count: number) => void;
   onPaceChange: (pace: PaceSpeed) => void;
+  onYarnToneChange: (tone: YarnTone) => void;
   onToggleMute: () => void;
   onToggleCaptions: () => void;
   onResetCamera: () => void;
@@ -40,6 +46,11 @@ const PACE_OPTIONS: { id: PaceSpeed; label: string }[] = [
   { id: 'fast', label: 'Rápido' },
 ];
 
+const TONE_OPTIONS: { id: YarnTone; label: string }[] = [
+  { id: 'vivid', label: 'Forte' },
+  { id: 'pastel', label: 'Clara' },
+];
+
 export function ControlDock({
   state,
   collapsed,
@@ -50,6 +61,7 @@ export function ControlDock({
   onSpeciesChange,
   onCountChange,
   onPaceChange,
+  onYarnToneChange,
   onToggleMute,
   onToggleCaptions,
   onResetCamera,
@@ -259,6 +271,28 @@ export function ControlDock({
                   {p.label}
                 </button>
               ))}
+            </div>
+
+            <div className="inline-flex items-center gap-1.5">
+              <span className="text-xs font-bold text-[#755c42] whitespace-nowrap">
+                Tecido:
+              </span>
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#f2e4cd]">
+                {TONE_OPTIONS.map((tone) => (
+                  <button
+                    key={tone.id}
+                    type="button"
+                    onClick={() => onYarnToneChange(tone.id)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      state.yarnTone === tone.id
+                        ? 'bg-white text-[#3b2a1c] shadow-xs'
+                        : 'text-[#6d5640] hover:text-[#3b2a1c]'
+                    }`}
+                  >
+                    {tone.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

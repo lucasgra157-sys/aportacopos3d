@@ -14,8 +14,10 @@ import type {
   SequencePhase,
   SpeciesId,
   StudioState,
+  YarnTone,
 } from '../types/studio';
 import {
+  applyYarnTone,
   buildCrochetAnimal,
   COASTER_TOP,
   CrochetAnimalActor,
@@ -79,6 +81,7 @@ export class CrochetStageManager {
   private species: SpeciesId = 'sapo';
   private count = 8;
   private pace: PaceSpeed = 'normal';
+  private yarnTone: YarnTone = 'vivid';
   private phase: SequencePhase = 'adding-animals';
   private isPlaying = true;
   private muted = false;
@@ -352,6 +355,7 @@ export class CrochetStageManager {
         this.texLib,
         this.shadowTex,
         castShadows,
+        this.yarnTone,
       );
       this.actorsGroup.add(animal.group);
       this.animals.push(animal);
@@ -479,6 +483,17 @@ export class CrochetStageManager {
 
   setPace(pace: PaceSpeed) {
     this.pace = pace;
+    this.emitState();
+  }
+
+  setYarnTone(tone: YarnTone) {
+    if (this.yarnTone === tone) return;
+    this.yarnTone = tone;
+    for (const animal of this.animals) {
+      for (const ref of animal.yarnMaterials) {
+        applyYarnTone(ref.mat, ref.baseColor, tone);
+      }
+    }
     this.emitState();
   }
 
@@ -662,6 +677,7 @@ export class CrochetStageManager {
       species: this.species,
       count: this.count,
       pace: this.pace,
+      yarnTone: this.yarnTone,
       phase: this.phase,
       isPlaying: this.isPlaying,
       isRecording: this.isRecording,

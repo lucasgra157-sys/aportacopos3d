@@ -1,8 +1,31 @@
 import * as THREE from 'three';
-import type { AnimalColorPreset, SpeciesId } from '../types/studio';
+import type { AnimalColorPreset, SpeciesId, YarnTone } from '../types/studio';
 import { STITCH_W, TextureLibrary } from './textures';
 
 export const COASTER_TOP = 0.1;
+
+export interface YarnMaterialRef {
+  mat: THREE.MeshPhysicalMaterial;
+  baseColor: string;
+}
+
+export function applyYarnTone(
+  mat: THREE.MeshPhysicalMaterial,
+  baseColor: string,
+  tone: YarnTone,
+) {
+  const col = new THREE.Color(baseColor);
+  if (tone === 'vivid') {
+    col.offsetHSL(0, 0.14, -0.05);
+    mat.color.copy(col).multiplyScalar(1.32);
+    mat.sheenRoughness = 0.68;
+    mat.sheenColor.copy(col).lerp(new THREE.Color(1, 1, 1), 0.18);
+  } else {
+    mat.color.copy(col).multiplyScalar(1.95);
+    mat.sheenRoughness = 0.55;
+    mat.sheenColor.copy(col).lerp(new THREE.Color(1, 1, 1), 0.45);
+  }
+}
 
 export interface ArmRig {
   g: THREE.Group;
@@ -33,6 +56,7 @@ export interface CrochetAnimalActor {
   headBase: THREE.Vector3;
   mouths: MouthRig[];
   arms: ArmRig[];
+  yarnMaterials: YarnMaterialRef[];
   jaw: THREE.Group | null;
   jawBase: number;
   excite: number;
@@ -65,6 +89,7 @@ export function buildCrochetAnimal(
   texLib: TextureLibrary,
   shadowTex: THREE.Texture,
   castShadows: boolean,
+  yarnTone: YarnTone = 'vivid',
 ): CrochetAnimalActor {
   const shadow = <T extends THREE.Mesh>(m: T): T => {
     m.castShadow = castShadows;
@@ -72,18 +97,18 @@ export function buildCrochetAnimal(
     return m;
   };
 
+  const yarnMaterials: YarnMaterialRef[] = [];
   const yarn = (color: string, rx = 4, ry = 3) => {
-    const col = new THREE.Color(color);
-    return new THREE.MeshPhysicalMaterial({
-      color: col.clone().multiplyScalar(1.95),
+    const mat = new THREE.MeshPhysicalMaterial({
       map: texLib.getStitchTex(rx, ry, true),
       bumpMap: texLib.getStitchTex(rx, ry, false),
       bumpScale: 2.6,
       roughness: 0.94,
       sheen: 1,
-      sheenRoughness: 0.55,
-      sheenColor: col.clone().lerp(new THREE.Color(1, 1, 1), 0.45),
     });
+    applyYarnTone(mat, color, yarnTone);
+    yarnMaterials.push({ mat, baseColor: color });
+    return mat;
   };
 
   const plastic = (color: number, rough = 0.22) =>
@@ -300,6 +325,7 @@ export function buildCrochetAnimal(
     headBase: new THREE.Vector3(),
     mouths: [],
     arms: [],
+    yarnMaterials,
     jaw: null,
     jawBase: -0.75,
     excite: 0,

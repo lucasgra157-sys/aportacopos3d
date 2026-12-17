@@ -14,6 +14,8 @@ export type SequencePhase =
 
 export type PaceSpeed = 'slow' | 'normal' | 'fast';
 
+export type YarnTone = 'vivid' | 'pastel';
+
 export type CupPatternId =
   | 'stars'
   | 'rainbow'
@@ -76,6 +78,7 @@ export interface StudioState {
   species: SpeciesId;
   count: number;
   pace: PaceSpeed;
+  yarnTone: YarnTone;
   phase: SequencePhase;
   isPlaying: boolean;
   isRecording: boolean;
