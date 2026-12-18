@@ -10,6 +10,7 @@ export type SequencePhase =
   | 'idle'
   | 'adding-animals'
   | 'adding-cups'
+  | 'pouring-latte'
   | 'finale';
 
 export type PaceSpeed = 'slow' | 'normal' | 'fast';
@@ -86,6 +87,7 @@ export interface StudioState {
   showCaptions: boolean;
   animalsShown: number;
   cupsShown: number;
+  lattesDone: number;
   activeIndex: number;
   caption: ActiveCaption | null;
 }

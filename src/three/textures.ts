@@ -12,7 +12,6 @@ export class TextureLibrary {
     string,
     { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture }
   >();
-  private latteTextures = new Map<LatteArtId, THREE.CanvasTexture>();
   private disposables: THREE.Texture[] = [];
 
   constructor(maxAnisotropy = 8) {
@@ -663,11 +662,8 @@ export class TextureLibrary {
     }
   }
 
-  getLatteArtTexture(id: LatteArtId, baseHex = '#8a542d'): THREE.CanvasTexture {
-    const existing = this.latteTextures.get(id);
-    if (existing) return existing;
-
-    const S = 512;
+  private createCremaBackdrop(baseHex: string): HTMLCanvasElement {
+    const S = 256;
     const cx = S / 2;
     const cy = S / 2;
     const c = document.createElement('canvas');
@@ -675,8 +671,7 @@ export class TextureLibrary {
     c.height = S;
     const g = c.getContext('2d')!;
 
-    // Rich golden-brown espresso crema base
-    const cremaGrad = g.createRadialGradient(cx, cy, 20, cx, cy, S * 0.5);
+    const cremaGrad = g.createRadialGradient(cx, cy, 10, cx, cy, S * 0.5);
     cremaGrad.addColorStop(0, '#b57644');
     cremaGrad.addColorStop(0.55, baseHex);
     cremaGrad.addColorStop(0.88, '#5a3117');
@@ -684,286 +679,535 @@ export class TextureLibrary {
     g.fillStyle = cremaGrad;
     g.fillRect(0, 0, S, S);
 
-    // Crema micro-bubbles & cocoa specks
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 160; i++) {
       const ang = i * 2.39996;
-      const rad = Math.sqrt(i / 240) * (S * 0.45);
+      const rad = Math.sqrt(i / 160) * (S * 0.45);
       const bx = cx + Math.cos(ang) * rad;
       const by = cy + Math.sin(ang) * rad;
       g.fillStyle =
         i % 3 === 0 ? 'rgba(255, 240, 215, 0.14)' : 'rgba(65, 32, 12, 0.16)';
       g.beginPath();
-      g.arc(bx, by, 1.2 + (i % 4) * 0.8, 0, Math.PI * 2);
+      g.arc(bx, by, 0.7 + (i % 4) * 0.45, 0, Math.PI * 2);
       g.fill();
     }
+    return c;
+  }
 
-    const foam = '#fff9ee';
-    const foamSoft = '#f4e3ca';
-    const cocoa = '#4b2812';
+  createLatteArtSurface(
+    id: LatteArtId,
+    baseHex = '#8a542d',
+  ): {
+    texture: THREE.CanvasTexture;
+    setProgress: (progress: number, pourOffsetX?: number, pourOffsetY?: number) => void;
+    dispose: () => void;
+  } {
+    const S = 256;
+    const cremaBase = this.createCremaBackdrop(baseHex);
+    const canvas = document.createElement('canvas');
+    canvas.width = S;
+    canvas.height = S;
+    const g = canvas.getContext('2d')!;
 
-    if (id === 'heart') {
-      // Classic poured heart with double halo
-      g.fillStyle = foamSoft;
-      this.drawHeart(g, cx, cy + 12, 155);
-      g.fillStyle = foam;
-      this.drawHeart(g, cx, cy + 10, 126);
-      // Pulled center crema line
-      g.strokeStyle = '#9a5f33';
-      g.lineWidth = 8;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(cx, cy - 90);
-      g.lineTo(cx, cy - 42);
-      g.stroke();
-    } else if (id === 'rosetta') {
-      // Barista rosetta fern leaves + stem pull
-      g.fillStyle = foam;
-      for (let i = 0; i < 7; i++) {
-        const y = cy + 95 - i * 32;
-        const span = 128 - i * 11;
-        for (const s of [-1, 1]) {
-          g.save();
-          g.translate(cx + s * (span * 0.36), y);
-          g.rotate(s * (-0.42 - i * 0.03));
-          g.beginPath();
-          g.ellipse(0, 0, span * 0.45, 19, 0, 0, Math.PI * 2);
-          g.fill();
-          g.restore();
-        }
-      }
-      // Top heart bud & pulled stem
-      g.fillStyle = foam;
-      this.drawHeart(g, cx, cy - 115, 52);
-      g.strokeStyle = '#945b30';
-      g.lineWidth = 9;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(cx, cy + 135);
-      g.lineTo(cx, cy - 105);
-      g.stroke();
-    } else if (id === 'tulip') {
-      // 3-tier stacked tulip + top heart
-      const tiers = [
-        { y: cy + 72, rx: 122, ry: 52 },
-        { y: cy + 12, rx: 94, ry: 44 },
-        { y: cy - 44, rx: 68, ry: 36 },
-      ];
-      for (const tier of tiers) {
-        g.fillStyle = foamSoft;
-        g.beginPath();
-        g.ellipse(cx, tier.y + 6, tier.rx + 10, tier.ry + 6, 0, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = foam;
-        g.beginPath();
-        g.ellipse(cx, tier.y, tier.rx, tier.ry, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = foam;
-      this.drawHeart(g, cx, cy - 98, 54);
-      // Stem pull
-      g.strokeStyle = '#7e4823';
-      g.lineWidth = 8;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(cx, cy + 132);
-      g.lineTo(cx, cy - 92);
-      g.stroke();
-    } else if (id === 'bear') {
-      // Famous café foam bear face
-      g.fillStyle = foamSoft;
-      g.beginPath();
-      g.arc(cx - 95, cy - 82, 46, 0, Math.PI * 2);
-      g.arc(cx + 95, cy - 82, 46, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = foam;
-      g.beginPath();
-      g.arc(cx - 95, cy - 82, 30, 0, Math.PI * 2);
-      g.arc(cx + 95, cy - 82, 30, 0, Math.PI * 2);
-      g.fill();
-      // Main head
-      g.fillStyle = foam;
-      g.beginPath();
-      g.ellipse(cx, cy + 12, 128, 114, 0, 0, Math.PI * 2);
-      g.fill();
-      // Rosy cocoa cheeks
-      g.fillStyle = 'rgba(218, 134, 96, 0.45)';
-      g.beginPath();
-      g.ellipse(cx - 64, cy + 28, 22, 13, 0, 0, Math.PI * 2);
-      g.ellipse(cx + 64, cy + 28, 22, 13, 0, 0, Math.PI * 2);
-      g.fill();
-      // Cocoa eyes & nose
-      g.fillStyle = cocoa;
-      g.beginPath();
-      g.arc(cx - 44, cy - 8, 13, 0, Math.PI * 2);
-      g.arc(cx + 44, cy - 8, 13, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.ellipse(cx, cy + 24, 19, 13, 0, 0, Math.PI * 2);
-      g.fill();
-      // Smile
-      g.strokeStyle = cocoa;
-      g.lineWidth = 7;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.arc(cx - 14, cy + 44, 14, 0.1, Math.PI - 0.1);
-      g.stroke();
-      g.beginPath();
-      g.arc(cx + 14, cy + 44, 14, 0.1, Math.PI - 0.1);
-      g.stroke();
-    } else if (id === 'cat') {
-      // Cute café latte cat with ears and whiskers
-      g.fillStyle = foam;
-      // Left & right pointy ears
-      g.beginPath();
-      g.moveTo(cx - 115, cy - 20);
-      g.lineTo(cx - 112, cy - 135);
-      g.lineTo(cx - 24, cy - 75);
-      g.closePath();
-      g.fill();
-      g.beginPath();
-      g.moveTo(cx + 115, cy - 20);
-      g.lineTo(cx + 112, cy - 135);
-      g.lineTo(cx + 24, cy - 75);
-      g.closePath();
-      g.fill();
-      // Head
-      g.beginPath();
-      g.ellipse(cx, cy + 16, 126, 108, 0, 0, Math.PI * 2);
-      g.fill();
-      // Inner ear cocoa tint
-      g.fillStyle = '#d49a6a';
-      g.beginPath();
-      g.moveTo(cx - 94, cy - 42);
-      g.lineTo(cx - 96, cy - 108);
-      g.lineTo(cx - 46, cy - 72);
-      g.closePath();
-      g.fill();
-      g.beginPath();
-      g.moveTo(cx + 94, cy - 42);
-      g.lineTo(cx + 96, cy - 108);
-      g.lineTo(cx + 46, cy - 72);
-      g.closePath();
-      g.fill();
-      // Eyes & whiskers
-      g.fillStyle = cocoa;
-      g.beginPath();
-      g.arc(cx - 44, cy + 2, 12, 0, Math.PI * 2);
-      g.arc(cx + 44, cy + 2, 12, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.moveTo(cx - 12, cy + 22);
-      g.lineTo(cx + 12, cy + 22);
-      g.lineTo(cx, cy + 36);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = cocoa;
-      g.lineWidth = 6;
-      g.lineCap = 'round';
-      for (const s of [-1, 1]) {
-        for (const dy of [-10, 8, 26]) {
-          g.beginPath();
-          g.moveTo(cx + s * 68, cy + 18 + dy * 0.4);
-          g.lineTo(cx + s * 116, cy + 14 + dy);
-          g.stroke();
-        }
-      }
-    } else if (id === 'swan') {
-      // Barista swan gliding on crema
-      g.fillStyle = foamSoft;
-      g.beginPath();
-      g.ellipse(cx + 10, cy + 54, 118, 58, -0.1, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = foam;
-      // Wing feathers
-      for (let i = 0; i < 6; i++) {
-        g.save();
-        g.translate(cx + 18 + i * 14, cy + 38 - i * 8);
-        g.rotate(-0.35 + i * 0.08);
-        g.beginPath();
-        g.ellipse(0, 0, 54 - i * 4, 16, 0, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
-      // Graceful S-neck & head
-      g.strokeStyle = foam;
-      g.lineWidth = 24;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(cx - 15, cy + 68);
-      g.bezierCurveTo(cx - 95, cy + 45, cx - 105, cy - 60, cx - 42, cy - 95);
-      g.stroke();
-      g.beginPath();
-      g.arc(cx - 34, cy - 96, 20, 0, Math.PI * 2);
-      g.fill();
-      // Beak
-      g.beginPath();
-      g.moveTo(cx - 18, cy - 102);
-      g.lineTo(cx + 10, cy - 90);
-      g.lineTo(cx - 20, cy - 84);
-      g.closePath();
-      g.fill();
-    } else if (id === 'starburst') {
-      // Famous chocolate-sauce etched spiderweb flower
-      g.fillStyle = foam;
-      g.beginPath();
-      g.arc(cx, cy, 168, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = cocoa;
-      g.lineWidth = 10;
-      for (const r of [42, 84, 126]) {
-        g.beginPath();
-        g.arc(cx, cy, r, 0, Math.PI * 2);
-        g.stroke();
-      }
-      // Radial drag lines alternating inward/outward
-      g.strokeStyle = '#6c3a18';
-      g.lineWidth = 8;
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        g.beginPath();
-        g.moveTo(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18);
-        g.lineTo(cx + Math.cos(a) * 165, cy + Math.sin(a) * 165);
-        g.stroke();
-      }
-      g.fillStyle = foam;
-      g.beginPath();
-      g.arc(cx, cy, 22, 0, Math.PI * 2);
-      g.fill();
-    } else if (id === 'sun') {
-      // Cheerful smiling latte sun with rays
-      g.fillStyle = foam;
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        g.save();
-        g.translate(cx + Math.cos(a) * 136, cy + Math.sin(a) * 136);
-        g.rotate(a);
-        g.beginPath();
-        g.ellipse(0, 0, 32, 13, 0, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
-      g.beginPath();
-      g.arc(cx, cy, 102, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = cocoa;
-      g.beginPath();
-      g.arc(cx - 34, cy - 18, 11, 0, Math.PI * 2);
-      g.arc(cx + 34, cy - 18, 11, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = cocoa;
-      g.lineWidth = 9;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.arc(cx, cy + 6, 46, 0.25, Math.PI - 0.25);
-      g.stroke();
-    }
-
-    const tex = new THREE.CanvasTexture(c);
+    const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.maxAnisotropy;
-    this.latteTextures.set(id, tex);
     this.disposables.push(tex);
-    return tex;
+
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+    const stepAlpha = (v: number, start: number, end: number) =>
+      clamp01((v - start) / Math.max(0.001, end - start));
+
+    const drawProgressive = (
+      progress: number,
+      pourOffsetX = 0,
+      pourOffsetY = 0,
+    ) => {
+      const p = clamp01(progress);
+      g.clearRect(0, 0, S, S);
+      g.drawImage(cremaBase, 0, 0);
+
+      if (p <= 0.001) {
+        tex.needsUpdate = true;
+        return;
+      }
+
+      g.save();
+      g.scale(0.5, 0.5); // 512x512 virtual space
+      const cx = 256;
+      const cy = 256;
+      const foam = '#fff9ee';
+      const foamSoft = '#f4e3ca';
+      const cocoa = '#4b2812';
+
+      // Phase A: Creamy milk pool & swirl expanding as milk pours
+      if (p < 0.72) {
+        const milkExpand = stepAlpha(p, 0.0, 0.44);
+        const milkFade = 1 - stepAlpha(p, 0.4, 0.72);
+        const poolR = 24 + milkExpand * 136;
+        const px = cx + pourOffsetX * 85;
+        const py = cy + pourOffsetY * 85;
+
+        g.save();
+        g.globalAlpha = 0.85 * milkFade;
+        const swirl = g.createRadialGradient(px, py, 6, cx, cy, poolR);
+        swirl.addColorStop(0, '#fffdf7');
+        swirl.addColorStop(0.55, 'rgba(255, 245, 226, 0.78)');
+        swirl.addColorStop(1, 'rgba(255, 245, 226, 0)');
+        g.fillStyle = swirl;
+        g.beginPath();
+        g.arc(cx, cy, poolR, 0, Math.PI * 2);
+        g.fill();
+
+        // Subtle concentric foam ripple
+        g.strokeStyle = 'rgba(255, 252, 244, 0.65)';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(px, py, 14 + ((p * 280) % 75), 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      }
+
+      // Phase B: Progressive barista latte art drawing
+      const artP = stepAlpha(p, 0.25, 0.96);
+      if (artP > 0) {
+        if (id === 'heart') {
+          const haloP = stepAlpha(artP, 0, 0.5);
+          const coreP = stepAlpha(artP, 0.25, 0.78);
+          const pullP = stepAlpha(artP, 0.76, 1.0);
+          if (haloP > 0) {
+            g.save();
+            g.globalAlpha = haloP;
+            g.fillStyle = foamSoft;
+            this.drawHeart(g, cx, cy + 12, 55 + haloP * 100);
+            g.restore();
+          }
+          if (coreP > 0) {
+            g.save();
+            g.globalAlpha = coreP;
+            g.fillStyle = foam;
+            this.drawHeart(g, cx, cy + 10, 42 + coreP * 84);
+            g.restore();
+          }
+          if (pullP > 0) {
+            g.strokeStyle = '#9a5f33';
+            g.lineWidth = 8;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.moveTo(cx, cy - 90);
+            g.lineTo(cx, cy - 90 + pullP * 48);
+            g.stroke();
+          }
+        } else if (id === 'rosetta') {
+          g.fillStyle = foam;
+          for (let i = 0; i < 7; i++) {
+            const leafP = stepAlpha(artP, i * 0.09, i * 0.09 + 0.16);
+            if (leafP <= 0) continue;
+            const y = cy + 95 - i * 32;
+            const span = (128 - i * 11) * leafP;
+            for (const s of [-1, 1]) {
+              g.save();
+              g.globalAlpha = leafP;
+              g.translate(cx + s * (span * 0.36), y);
+              g.rotate(s * (-0.42 - i * 0.03));
+              g.beginPath();
+              g.ellipse(0, 0, span * 0.45, 19 * leafP, 0, 0, Math.PI * 2);
+              g.fill();
+              g.restore();
+            }
+          }
+          const budP = stepAlpha(artP, 0.68, 0.86);
+          if (budP > 0) {
+            g.save();
+            g.globalAlpha = budP;
+            g.fillStyle = foam;
+            this.drawHeart(g, cx, cy - 115, 20 + budP * 32);
+            g.restore();
+          }
+          const stemP = stepAlpha(artP, 0.82, 1.0);
+          if (stemP > 0) {
+            g.strokeStyle = '#945b30';
+            g.lineWidth = 9;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.moveTo(cx, cy + 135);
+            g.lineTo(cx, cy + 135 - stemP * 240);
+            g.stroke();
+          }
+        } else if (id === 'tulip') {
+          const tiers = [
+            { y: cy + 72, rx: 122, ry: 52, start: 0.0, end: 0.25 },
+            { y: cy + 12, rx: 94, ry: 44, start: 0.22, end: 0.48 },
+            { y: cy - 44, rx: 68, ry: 36, start: 0.45, end: 0.7 },
+          ];
+          for (const tier of tiers) {
+            const tp = stepAlpha(artP, tier.start, tier.end);
+            if (tp <= 0) continue;
+            g.save();
+            g.globalAlpha = tp;
+            g.fillStyle = foamSoft;
+            g.beginPath();
+            g.ellipse(
+              cx,
+              tier.y + 6,
+              (tier.rx + 10) * tp,
+              (tier.ry + 6) * tp,
+              0,
+              0,
+              Math.PI * 2,
+            );
+            g.fill();
+            g.fillStyle = foam;
+            g.beginPath();
+            g.ellipse(cx, tier.y, tier.rx * tp, tier.ry * tp, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const budP = stepAlpha(artP, 0.66, 0.86);
+          if (budP > 0) {
+            g.save();
+            g.globalAlpha = budP;
+            g.fillStyle = foam;
+            this.drawHeart(g, cx, cy - 98, 22 + budP * 32);
+            g.restore();
+          }
+          const stemP = stepAlpha(artP, 0.82, 1.0);
+          if (stemP > 0) {
+            g.strokeStyle = '#7e4823';
+            g.lineWidth = 8;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.moveTo(cx, cy + 132);
+            g.lineTo(cx, cy + 132 - stemP * 224);
+            g.stroke();
+          }
+        } else if (id === 'bear') {
+          const earP = stepAlpha(artP, 0.0, 0.25);
+          if (earP > 0) {
+            g.save();
+            g.globalAlpha = earP;
+            g.fillStyle = foamSoft;
+            g.beginPath();
+            g.arc(cx - 95, cy - 82, 46 * earP, 0, Math.PI * 2);
+            g.arc(cx + 95, cy - 82, 46 * earP, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = foam;
+            g.beginPath();
+            g.arc(cx - 95, cy - 82, 30 * earP, 0, Math.PI * 2);
+            g.arc(cx + 95, cy - 82, 30 * earP, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const headP = stepAlpha(artP, 0.14, 0.52);
+          if (headP > 0) {
+            g.save();
+            g.globalAlpha = headP;
+            g.fillStyle = foam;
+            g.beginPath();
+            g.ellipse(cx, cy + 12, 128 * headP, 114 * headP, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const cheekP = stepAlpha(artP, 0.48, 0.68);
+          if (cheekP > 0) {
+            g.save();
+            g.globalAlpha = cheekP;
+            g.fillStyle = 'rgba(218, 134, 96, 0.45)';
+            g.beginPath();
+            g.ellipse(cx - 64, cy + 28, 22, 13, 0, 0, Math.PI * 2);
+            g.ellipse(cx + 64, cy + 28, 22, 13, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const faceP = stepAlpha(artP, 0.64, 0.85);
+          if (faceP > 0) {
+            g.save();
+            g.globalAlpha = faceP;
+            g.fillStyle = cocoa;
+            g.beginPath();
+            g.arc(cx - 44, cy - 8, 13 * faceP, 0, Math.PI * 2);
+            g.arc(cx + 44, cy - 8, 13 * faceP, 0, Math.PI * 2);
+            g.fill();
+            g.beginPath();
+            g.ellipse(cx, cy + 24, 19 * faceP, 13 * faceP, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const smileP = stepAlpha(artP, 0.82, 1.0);
+          if (smileP > 0) {
+            g.save();
+            g.globalAlpha = smileP;
+            g.strokeStyle = cocoa;
+            g.lineWidth = 7;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.arc(cx - 14, cy + 44, 14, 0.1, (Math.PI - 0.1) * smileP);
+            g.stroke();
+            g.beginPath();
+            g.arc(cx + 14, cy + 44, 14, 0.1, (Math.PI - 0.1) * smileP);
+            g.stroke();
+            g.restore();
+          }
+        } else if (id === 'cat') {
+          const earP = stepAlpha(artP, 0.0, 0.25);
+          if (earP > 0) {
+            g.save();
+            g.globalAlpha = earP;
+            g.fillStyle = foam;
+            g.beginPath();
+            g.moveTo(cx - 115, cy - 20);
+            g.lineTo(cx - 112, cy - 135);
+            g.lineTo(cx - 24, cy - 75);
+            g.closePath();
+            g.fill();
+            g.beginPath();
+            g.moveTo(cx + 115, cy - 20);
+            g.lineTo(cx + 112, cy - 135);
+            g.lineTo(cx + 24, cy - 75);
+            g.closePath();
+            g.fill();
+            g.restore();
+          }
+          const headP = stepAlpha(artP, 0.14, 0.52);
+          if (headP > 0) {
+            g.save();
+            g.globalAlpha = headP;
+            g.fillStyle = foam;
+            g.beginPath();
+            g.ellipse(cx, cy + 16, 126 * headP, 108 * headP, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const innerEarP = stepAlpha(artP, 0.45, 0.68);
+          if (innerEarP > 0) {
+            g.save();
+            g.globalAlpha = innerEarP;
+            g.fillStyle = '#d49a6a';
+            g.beginPath();
+            g.moveTo(cx - 94, cy - 42);
+            g.lineTo(cx - 96, cy - 108);
+            g.lineTo(cx - 46, cy - 72);
+            g.closePath();
+            g.fill();
+            g.beginPath();
+            g.moveTo(cx + 94, cy - 42);
+            g.lineTo(cx + 96, cy - 108);
+            g.lineTo(cx + 46, cy - 72);
+            g.closePath();
+            g.fill();
+            g.restore();
+          }
+          const faceP = stepAlpha(artP, 0.62, 0.84);
+          if (faceP > 0) {
+            g.save();
+            g.globalAlpha = faceP;
+            g.fillStyle = cocoa;
+            g.beginPath();
+            g.arc(cx - 44, cy + 2, 12 * faceP, 0, Math.PI * 2);
+            g.arc(cx + 44, cy + 2, 12 * faceP, 0, Math.PI * 2);
+            g.fill();
+            g.beginPath();
+            g.moveTo(cx - 12, cy + 22);
+            g.lineTo(cx + 12, cy + 22);
+            g.lineTo(cx, cy + 36);
+            g.closePath();
+            g.fill();
+            g.restore();
+          }
+          const whiskP = stepAlpha(artP, 0.8, 1.0);
+          if (whiskP > 0) {
+            g.strokeStyle = cocoa;
+            g.lineWidth = 6;
+            g.lineCap = 'round';
+            for (const s of [-1, 1]) {
+              for (const dy of [-10, 8, 26]) {
+                g.beginPath();
+                g.moveTo(cx + s * 68, cy + 18 + dy * 0.4);
+                g.lineTo(cx + s * (68 + 48 * whiskP), cy + 14 + dy);
+                g.stroke();
+              }
+            }
+          }
+        } else if (id === 'swan') {
+          const bodyP = stepAlpha(artP, 0.0, 0.35);
+          if (bodyP > 0) {
+            g.save();
+            g.globalAlpha = bodyP;
+            g.fillStyle = foamSoft;
+            g.beginPath();
+            g.ellipse(
+              cx + 10,
+              cy + 54,
+              118 * bodyP,
+              58 * bodyP,
+              -0.1,
+              0,
+              Math.PI * 2,
+            );
+            g.fill();
+            g.restore();
+          }
+          g.fillStyle = foam;
+          for (let i = 0; i < 6; i++) {
+            const fp = stepAlpha(artP, 0.25 + i * 0.06, 0.4 + i * 0.06);
+            if (fp <= 0) continue;
+            g.save();
+            g.globalAlpha = fp;
+            g.translate(cx + 18 + i * 14, cy + 38 - i * 8);
+            g.rotate(-0.35 + i * 0.08);
+            g.beginPath();
+            g.ellipse(0, 0, (54 - i * 4) * fp, 16 * fp, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const neckP = stepAlpha(artP, 0.6, 0.88);
+          if (neckP > 0) {
+            g.save();
+            g.globalAlpha = neckP;
+            g.strokeStyle = foam;
+            g.lineWidth = 24;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.moveTo(cx - 15, cy + 68);
+            g.bezierCurveTo(
+              cx - 95,
+              cy + 45,
+              cx - 105,
+              cy - 60,
+              cx - 42,
+              cy - 95,
+            );
+            g.stroke();
+            g.restore();
+          }
+          const headP = stepAlpha(artP, 0.82, 1.0);
+          if (headP > 0) {
+            g.save();
+            g.globalAlpha = headP;
+            g.fillStyle = foam;
+            g.beginPath();
+            g.arc(cx - 34, cy - 96, 20 * headP, 0, Math.PI * 2);
+            g.fill();
+            g.beginPath();
+            g.moveTo(cx - 18, cy - 102);
+            g.lineTo(cx + 10, cy - 90);
+            g.lineTo(cx - 20, cy - 84);
+            g.closePath();
+            g.fill();
+            g.restore();
+          }
+        } else if (id === 'starburst') {
+          const baseP = stepAlpha(artP, 0.0, 0.38);
+          if (baseP > 0) {
+            g.save();
+            g.globalAlpha = baseP;
+            g.fillStyle = foam;
+            g.beginPath();
+            g.arc(cx, cy, 168 * baseP, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const ringsP = stepAlpha(artP, 0.32, 0.64);
+          if (ringsP > 0) {
+            g.strokeStyle = cocoa;
+            g.lineWidth = 10;
+            const radii = [42, 84, 126];
+            radii.forEach((r, idx) => {
+              const rp = stepAlpha(ringsP, idx * 0.25, idx * 0.25 + 0.5);
+              if (rp <= 0) return;
+              g.beginPath();
+              g.arc(cx, cy, r, 0, Math.PI * 2 * rp);
+              g.stroke();
+            });
+          }
+          const dragP = stepAlpha(artP, 0.62, 1.0);
+          if (dragP > 0) {
+            g.strokeStyle = '#6c3a18';
+            g.lineWidth = 8;
+            for (let i = 0; i < 10; i++) {
+              const lp = stepAlpha(dragP, i * 0.06, i * 0.06 + 0.35);
+              if (lp <= 0) continue;
+              const a = (i / 10) * Math.PI * 2;
+              g.beginPath();
+              g.moveTo(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18);
+              g.lineTo(
+                cx + Math.cos(a) * (18 + 147 * lp),
+                cy + Math.sin(a) * (18 + 147 * lp),
+              );
+              g.stroke();
+            }
+            g.fillStyle = foam;
+            g.beginPath();
+            g.arc(cx, cy, 22, 0, Math.PI * 2);
+            g.fill();
+          }
+        } else if (id === 'sun') {
+          const sunP = stepAlpha(artP, 0.0, 0.45);
+          if (sunP > 0) {
+            g.save();
+            g.globalAlpha = sunP;
+            g.fillStyle = foam;
+            g.beginPath();
+            g.arc(cx, cy, 102 * sunP, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          for (let i = 0; i < 12; i++) {
+            const rp = stepAlpha(artP, 0.38 + i * 0.03, 0.55 + i * 0.03);
+            if (rp <= 0) continue;
+            const a = (i / 12) * Math.PI * 2;
+            g.save();
+            g.globalAlpha = rp;
+            g.fillStyle = foam;
+            g.translate(cx + Math.cos(a) * 136, cy + Math.sin(a) * 136);
+            g.rotate(a);
+            g.beginPath();
+            g.ellipse(0, 0, 32 * rp, 13 * rp, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          const faceP = stepAlpha(artP, 0.72, 1.0);
+          if (faceP > 0) {
+            g.save();
+            g.globalAlpha = faceP;
+            g.fillStyle = cocoa;
+            g.beginPath();
+            g.arc(cx - 34, cy - 18, 11 * faceP, 0, Math.PI * 2);
+            g.arc(cx + 34, cy - 18, 11 * faceP, 0, Math.PI * 2);
+            g.fill();
+            g.strokeStyle = cocoa;
+            g.lineWidth = 9;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.arc(cx, cy + 6, 46, 0.25, Math.PI - 0.25);
+            g.stroke();
+            g.restore();
+          }
+        }
+      }
+
+      // Live foam splash point while milk stream is hitting the coffee
+      if (p > 0.03 && p < 0.86) {
+        const sx = cx + pourOffsetX * 85;
+        const sy = cy + pourOffsetY * 85;
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.arc(sx, sy, 14, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      g.restore();
+      tex.needsUpdate = true;
+    };
+
+    drawProgressive(0);
+
+    return {
+      texture: tex,
+      setProgress: drawProgressive,
+      dispose: () => {
+        tex.dispose();
+      },
+    };
   }
 
   dispose() {
@@ -973,6 +1217,5 @@ export class TextureLibrary {
     this.disposables = [];
     this.stitchCache.clear();
     this.cupTextures.clear();
-    this.latteTextures.clear();
   }
 }

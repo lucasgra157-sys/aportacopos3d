@@ -24,7 +24,12 @@ import {
   disposeObject3D,
 } from './animals';
 import { KidsAudioEngine } from './audio';
-import { buildPatternedCup, CupActor } from './cups';
+import {
+  buildMilkPitcher,
+  buildPatternedCup,
+  CupActor,
+  MilkPitcherActor,
+} from './cups';
 import { TextureLibrary } from './textures';
 
 export interface StageCallbacks {
@@ -36,6 +41,11 @@ export interface StageCallbacks {
 const _camTargetGoal = new THREE.Vector3();
 const _camPosGoal = new THREE.Vector3();
 const _tmpVec = new THREE.Vector3();
+const _spoutWorld = new THREE.Vector3();
+const _streamTarget = new THREE.Vector3();
+const _streamDir = new THREE.Vector3();
+const _streamMid = new THREE.Vector3();
+const _upVec = new THREE.Vector3(0, 1, 0);
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -67,6 +77,7 @@ export class CrochetStageManager {
   private actorsGroup = new THREE.Group();
   private animals: CrochetAnimalActor[] = [];
   private cups: CupActor[] = [];
+  private pitcher: MilkPitcherActor;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -80,7 +91,7 @@ export class CrochetStageManager {
   // Choreography state
   private species: SpeciesId = 'sapo';
   private count = 8;
-  private pace: PaceSpeed = 'normal';
+  private pace: PaceSpeed = 'slow';
   private yarnTone: YarnTone = 'vivid';
   private phase: SequencePhase = 'adding-animals';
   private isPlaying = true;
@@ -89,6 +100,10 @@ export class CrochetStageManager {
   private phaseTimer = 0;
   private animalsShown = 0;
   private cupsShown = 0;
+  private lattesDone = 0;
+  private pourActiveIndex = -1;
+  private pourTimer = 0;
+  private pourSoundTriggered = false;
   private activeIndex = -1;
   private caption: ActiveCaption | null = null;
   private userInteractingCamera = false;
@@ -151,12 +166,16 @@ export class CrochetStageManager {
     this.setupEnvironmentAndLights();
     this.scene.add(this.actorsGroup);
 
+    this.pitcher = buildMilkPitcher(!this.isSoftwareGl);
+    this.scene.add(this.pitcher.group);
+    this.scene.add(this.pitcher.streamMesh);
+
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.07;
     this.controls.minPolarAngle = 0.3;
     this.controls.maxPolarAngle = 1.32;
-    this.controls.minDistance = 5.5;
+    this.controls.minDistance = 4.0;
     this.controls.maxDistance = 26;
     this.controls.target.set(0, 0.4, 0.1);
 
@@ -329,6 +348,7 @@ export class CrochetStageManager {
       disposeObject3D(a.group);
     }
     for (const c of this.cups) {
+      c.latteSurface.dispose();
       this.actorsGroup.remove(c.group);
       disposeObject3D(c.group);
     }
@@ -399,9 +419,16 @@ export class CrochetStageManager {
     this.phaseTimer = 0.25;
     this.animalsShown = 0;
     this.cupsShown = 0;
+    this.lattesDone = 0;
+    this.pourActiveIndex = -1;
+    this.pourTimer = 0;
+    this.pourSoundTriggered = false;
     this.activeIndex = -1;
     this.finaleHoldTimer = 0;
     this.autoCamActive = true;
+    this.pitcher.group.visible = false;
+    this.pitcher.streamMesh.visible = false;
+    this.audio.stopPourSound();
 
     const meta = this.getSpeciesMeta();
     this.caption = {
@@ -426,12 +453,16 @@ export class CrochetStageManager {
       const c = this.cups[i];
       const nextLatte = shuffledLatte[i % shuffledLatte.length];
       c.latteArt = nextLatte;
-      const drinkMat = c.drinkMesh.material as THREE.MeshPhysicalMaterial;
-      drinkMat.map = this.texLib.getLatteArtTexture(
+      c.latteSurface.dispose();
+      c.latteSurface = this.texLib.createLatteArtSurface(
         nextLatte.id,
         c.design.drinkColor,
       );
+      const drinkMat = c.drinkMesh.material as THREE.MeshPhysicalMaterial;
+      drinkMat.map = c.latteSurface.texture;
       drinkMat.needsUpdate = true;
+      c.pourProgress = 0;
+      c.lastDrawnPourProgress = 0;
       c.visible = false;
       c.group.visible = false;
       c.landed = false;
@@ -448,7 +479,12 @@ export class CrochetStageManager {
     this.isPlaying = false;
     this.animalsShown = this.count;
     this.cupsShown = this.count;
+    this.lattesDone = this.count;
+    this.pourActiveIndex = -1;
     this.activeIndex = -1;
+    this.pitcher.group.visible = false;
+    this.pitcher.streamMesh.visible = false;
+    this.audio.stopPourSound();
     for (let i = 0; i < this.count; i++) {
       const a = this.animals[i];
       a.visible = true;
@@ -462,6 +498,9 @@ export class CrochetStageManager {
       c.group.visible = true;
       c.landed = true;
       c.dropProgress = 1;
+      c.pourProgress = 1;
+      c.lastDrawnPourProgress = 1;
+      c.latteSurface.setProgress(1);
       c.group.position.copy(c.targetPos);
     }
     this.audio.stopMusicLoop();
@@ -517,6 +556,7 @@ export class CrochetStageManager {
     if (this.isPlaying) {
       this.audio.startMusicLoop();
     } else {
+      this.audio.stopPourSound();
       this.audio.stopMusicLoop();
     }
     this.emitState();
@@ -685,6 +725,7 @@ export class CrochetStageManager {
       showCaptions: this.showCaptions,
       animalsShown: this.animalsShown,
       cupsShown: this.cupsShown,
+      lattesDone: this.lattesDone,
       activeIndex: this.activeIndex,
       caption: this.caption,
     });
@@ -733,6 +774,68 @@ export class CrochetStageManager {
     this.emitState();
   }
 
+  private updateMilkPourVisuals(u: number, c: CupActor) {
+    const cupWorldTopY = c.group.position.y + c.drinkY;
+    const enterT = Math.min(1, u / 0.14);
+    const enterEase = enterT * enterT * (3 - 2 * enterT);
+    const exitT = u > 0.86 ? Math.min(1, (u - 0.86) / 0.14) : 0;
+    const exitEase = exitT * exitT * (3 - 2 * exitT);
+    const pourU = Math.max(0, Math.min(1, (u - 0.14) / 0.72));
+
+    const swayX = Math.sin(pourU * Math.PI * 5) * 0.14;
+    const swayZ = Math.cos(pourU * Math.PI * 4) * 0.12;
+    const liftY = (1 - enterEase) * 2.1 + exitEase * 2.2;
+    const lateralOut = (1 - enterEase) * 0.85 + exitEase * 0.85;
+    const tilt = 0.72 * enterEase * (1 - exitEase);
+
+    this.pitcher.group.visible = true;
+    this.pitcher.group.position.set(
+      c.group.position.x + 0.94 + lateralOut + swayX * 0.55,
+      cupWorldTopY + 1.05 + liftY,
+      c.group.position.z + swayZ * 0.55,
+    );
+    this.pitcher.bodyPivot.rotation.z = tilt;
+    this.pitcher.milkInsideMesh.rotation.z = -tilt * 0.82;
+    this.pitcher.milkInsideMesh.position.y = 0.76 - pourU * 0.14;
+
+    if (u >= 0.12 && u <= 0.87) {
+      this.pitcher.group.updateMatrixWorld(true);
+      this.pitcher.spoutAnchor.getWorldPosition(_spoutWorld);
+      _streamTarget.set(
+        c.group.position.x + swayX,
+        cupWorldTopY,
+        c.group.position.z + swayZ,
+      );
+      _streamDir.subVectors(_streamTarget, _spoutWorld);
+      const len = Math.max(0.05, _streamDir.length());
+      _streamDir.normalize();
+
+      const streamRamp =
+        u < 0.16
+          ? (u - 0.12) / 0.04
+          : u > 0.83
+            ? (0.87 - u) / 0.04
+            : 1;
+      _streamMid
+        .copy(_spoutWorld)
+        .addScaledVector(_streamDir, len * 0.5 * streamRamp);
+
+      this.pitcher.streamMesh.visible = streamRamp > 0.02;
+      this.pitcher.streamMesh.position.copy(_streamMid);
+      this.pitcher.streamMesh.quaternion.setFromUnitVectors(_upVec, _streamDir);
+      const widthScale = 0.68 + 0.42 * streamRamp;
+      this.pitcher.streamMesh.scale.set(
+        widthScale,
+        len * streamRamp,
+        widthScale,
+      );
+    } else {
+      this.pitcher.streamMesh.visible = false;
+    }
+
+    return { pourU, swayX, swayZ };
+  }
+
   private advanceChoreography(dt: number) {
     if (!this.isPlaying) return;
     const timing = PACE_DURATIONS[this.pace];
@@ -768,27 +871,135 @@ export class CrochetStageManager {
         } else {
           const allLanded = this.cups.every((c) => c.landed);
           if (allLanded) {
-            this.phase = 'finale';
-            this.activeIndex = -1;
-            this.finaleHoldTimer = 0;
-            this.audio.playFinaleFanfare();
-            this.audio.stopMusicLoop();
+            this.phase = 'pouring-latte';
+            this.pourActiveIndex = 0;
+            this.pourTimer = 0;
+            this.pourSoundTriggered = false;
+            this.activeIndex = 0;
+            const firstCup = this.cups[0];
+            const firstAnimal = this.animals[0];
             this.caption = {
-              number: this.count,
-              title: `Todos os ${this.count} ${meta.plural} com seus copos!`,
-              subtitle: 'Clique em qualquer bichinho para brincar!',
-              accentColor: '#35a853',
+              number: 1,
+              title: 'Hora do Leite Quentinho!',
+              subtitle: `Preparando café no copo ${firstCup.design.title.toLowerCase()} do ${meta.label.toLowerCase()} ${firstAnimal.colorPreset.name.toLowerCase()}`,
+              accentColor: '#d98a38',
             };
-            this.animals.forEach((a) => {
-              a.excite = 1.0;
-            });
             this.emitState();
           }
         }
       }
-    } else if (this.phase === 'finale' && this.isRecording && this.autoStopOnFinale) {
+    } else if (this.phase === 'pouring-latte') {
+      const idx = this.pourActiveIndex;
+      if (idx < 0 || idx >= this.count) {
+        this.pitcher.group.visible = false;
+        this.pitcher.streamMesh.visible = false;
+        this.phase = 'finale';
+        this.activeIndex = -1;
+        this.finaleHoldTimer = 0;
+        this.audio.playFinaleFanfare();
+        this.audio.stopMusicLoop();
+        this.emitState();
+        return;
+      }
+
+      const c = this.cups[idx];
+      const a = this.animals[idx];
+      const dur = timing.pourDuration;
+      this.pourTimer += dt;
+      const u = Math.min(1, this.pourTimer / dur);
+
+      const { pourU, swayX, swayZ } = this.updateMilkPourVisuals(u, c);
+
+      if (u >= 0.14 && !this.pourSoundTriggered) {
+        this.pourSoundTriggered = true;
+        this.audio.playMilkPour(dur * 0.72);
+        this.caption = {
+          number: idx + 1,
+          title: `Derramando Leite · Copo ${idx + 1}`,
+          subtitle: `Misturando leite cremoso no copo ${c.design.title.toLowerCase()}`,
+          accentColor: c.design.rimColor,
+        };
+        this.emitState();
+      }
+
+      if (
+        pourU >= 0.28 &&
+        this.caption &&
+        this.caption.title.startsWith('Derramando Leite')
+      ) {
+        this.caption = {
+          number: idx + 1,
+          title: `Desenhando: ${c.latteArt.label}!`,
+          subtitle: `Café especial para o ${meta.label.toLowerCase()} ${a.colorPreset.name.toLowerCase()}`,
+          accentColor: c.design.rimColor,
+        };
+        this.emitState();
+      }
+
+      c.pourProgress = pourU;
+      const drawStep = this.isSoftwareGl ? 0.032 : 0.015;
+      if (
+        pourU > 0 &&
+        Math.abs(pourU - c.lastDrawnPourProgress) >= drawStep &&
+        pourU < 1
+      ) {
+        c.latteSurface.setProgress(pourU, swayX * 2.2, swayZ * 2.2);
+        c.lastDrawnPourProgress = pourU;
+      }
+
+      if (u >= 0.86 && c.lastDrawnPourProgress < 1) {
+        c.latteSurface.setProgress(1);
+        c.lastDrawnPourProgress = 1;
+        c.pourProgress = 1;
+        this.lattesDone = idx + 1;
+        a.excite = 1.0;
+        this.audio.playLatteSparkle(idx, meta.noteBaseMidi);
+        this.emitState();
+      }
+
+      if (u >= 1) {
+        this.lattesDone = idx + 1;
+        if (idx + 1 < this.count) {
+          this.pourActiveIndex = idx + 1;
+          this.activeIndex = this.pourActiveIndex;
+          this.pourTimer = 0;
+          this.pourSoundTriggered = false;
+          const nextCup = this.cups[this.pourActiveIndex];
+          const nextAnimal = this.animals[this.pourActiveIndex];
+          this.caption = {
+            number: this.pourActiveIndex + 1,
+            title: `Próximo Copo: ${nextCup.design.title}`,
+            subtitle: `Levando a jarra de leite até o ${meta.label.toLowerCase()} ${nextAnimal.colorPreset.name.toLowerCase()}`,
+            accentColor: nextCup.design.rimColor,
+          };
+          this.emitState();
+        } else {
+          this.pitcher.group.visible = false;
+          this.pitcher.streamMesh.visible = false;
+          this.phase = 'finale';
+          this.activeIndex = -1;
+          this.finaleHoldTimer = 0;
+          this.audio.playFinaleFanfare();
+          this.audio.stopMusicLoop();
+          this.caption = {
+            number: this.count,
+            title: `Todos os ${this.count} ${meta.plural} com Latte Art!`,
+            subtitle: 'Clique em qualquer bichinho para brincar!',
+            accentColor: '#35a853',
+          };
+          this.animals.forEach((an) => {
+            an.excite = 1.0;
+          });
+          this.emitState();
+        }
+      }
+    } else if (
+      this.phase === 'finale' &&
+      this.isRecording &&
+      this.autoStopOnFinale
+    ) {
       this.finaleHoldTimer += dt;
-      if (this.finaleHoldTimer >= 3.2) {
+      if (this.finaleHoldTimer >= timing.finaleHold) {
         this.stopRecording();
       }
     }
@@ -806,6 +1017,21 @@ export class CrochetStageManager {
     const wideDist = this.getWideDistance(asp);
 
     if (
+      this.phase === 'pouring-latte' &&
+      this.activeIndex >= 0 &&
+      this.activeIndex < this.cups.length
+    ) {
+      const targetCup = this.cups[this.activeIndex];
+      _camTargetGoal.set(
+        targetCup.targetPos.x * 0.72,
+        targetCup.targetPos.y + targetCup.drinkY * 0.7,
+        targetCup.targetPos.z * 0.68,
+      );
+      const pourDist = wideDist * 0.62;
+      const sway = Math.sin(this.clock.elapsedTime * 0.42) * 0.1;
+      _tmpVec.set(sway, 0.72, 0.68).normalize();
+      _camPosGoal.copy(_camTargetGoal).addScaledVector(_tmpVec, pourDist);
+    } else if (
       (this.phase === 'adding-cups' || this.phase === 'adding-animals') &&
       this.activeIndex >= 0 &&
       this.activeIndex < this.animals.length

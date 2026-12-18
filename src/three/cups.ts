@@ -8,6 +8,10 @@ export interface CupActor {
   latteArt: { id: LatteArtId; label: string };
   group: THREE.Group;
   drinkMesh: THREE.Mesh;
+  latteSurface: ReturnType<TextureLibrary['createLatteArtSurface']>;
+  drinkY: number;
+  pourProgress: number;
+  lastDrawnPourProgress: number;
   visible: boolean;
   landed: boolean;
   dropProgress: number;
@@ -15,6 +19,14 @@ export interface CupActor {
   targetPos: THREE.Vector3;
   targetRotY: number;
   bouncePhase: number;
+}
+
+export interface MilkPitcherActor {
+  group: THREE.Group;
+  bodyPivot: THREE.Group;
+  spoutAnchor: THREE.Object3D;
+  milkInsideMesh: THREE.Mesh;
+  streamMesh: THREE.Mesh;
 }
 
 function getProfilePoints(shape: CupShapeId): {
@@ -154,12 +166,16 @@ export function buildPatternedCup(
   handle.receiveShadow = castShadows;
   group.add(handle);
 
-  // Coffee crema + famous café latte art drawing on top
-  const latteTex = texLib.getLatteArtTexture(latteArt.id, design.drinkColor);
+  // Progressive espresso crema -> milk pour -> barista latte art surface
+  const latteSurface = texLib.createLatteArtSurface(
+    latteArt.id,
+    design.drinkColor,
+  );
+  const drinkY = rimY - 0.14;
   const drink = new THREE.Mesh(
     new THREE.CircleGeometry(rimR - 0.055, 40),
     new THREE.MeshPhysicalMaterial({
-      map: latteTex,
+      map: latteSurface.texture,
       roughness: 0.42,
       clearcoat: 0.35,
       clearcoatRoughness: 0.25,
@@ -167,7 +183,7 @@ export function buildPatternedCup(
   );
   drink.rotation.x = -Math.PI / 2;
   drink.rotation.z = ((index * 1.1) % 1.4) - 0.7;
-  drink.position.y = rimY - 0.14;
+  drink.position.y = drinkY;
   group.add(drink);
 
   group.visible = false;
@@ -178,6 +194,10 @@ export function buildPatternedCup(
     latteArt,
     group,
     drinkMesh: drink,
+    latteSurface,
+    drinkY,
+    pourProgress: 0,
+    lastDrawnPourProgress: 0,
     visible: false,
     landed: false,
     dropProgress: 0,
@@ -187,3 +207,117 @@ export function buildPatternedCup(
     bouncePhase: 0,
   };
 }
+
+export function buildMilkPitcher(castShadows: boolean): MilkPitcherActor {
+  const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
+
+  const ceramicPts = [
+    [0, 0],
+    [0.29, 0],
+    [0.37, 0.08],
+    [0.42, 0.32],
+    [0.35, 0.62],
+    [0.29, 0.84],
+    [0.35, 0.96],
+    [0.31, 0.98],
+    [0.26, 0.86],
+    [0.3, 0.6],
+    [0.35, 0.32],
+    [0.27, 0.09],
+    [0, 0.08],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+
+  const pitcherMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfffaf0,
+    roughness: 0.2,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.12,
+    side: THREE.DoubleSide,
+  });
+
+  const body = new THREE.Mesh(
+    new THREE.LatheGeometry(ceramicPts, 40),
+    pitcherMat,
+  );
+  body.castShadow = castShadows;
+  bodyPivot.add(body);
+
+  // Cute pastel sky-blue glaze collar & handle
+  const accentMat = new THREE.MeshPhysicalMaterial({
+    color: 0x56a8e8,
+    roughness: 0.22,
+    clearcoat: 0.9,
+  });
+
+  const collarBand = new THREE.Mesh(
+    new THREE.TorusGeometry(0.305, 0.024, 10, 40),
+    accentMat,
+  );
+  collarBand.rotation.x = Math.PI / 2;
+  collarBand.position.y = 0.78;
+  bodyPivot.add(collarBand);
+
+  const handle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.24, 0.048, 10, 22, Math.PI * 1.15),
+    accentMat,
+  );
+  handle.position.set(0.36, 0.5, 0);
+  handle.rotation.z = -Math.PI * 0.575;
+  handle.castShadow = castShadows;
+  bodyPivot.add(handle);
+
+  // Pinched pouring spout on -X side
+  const spoutLip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.11, 0.24, 18, 1, true),
+    pitcherMat,
+  );
+  spoutLip.position.set(-0.34, 0.93, 0);
+  spoutLip.rotation.z = Math.PI * 0.42;
+  spoutLip.scale.set(0.85, 1, 0.7);
+  bodyPivot.add(spoutLip);
+
+  const spoutAnchor = new THREE.Object3D();
+  spoutAnchor.position.set(-0.42, 0.95, 0);
+  bodyPivot.add(spoutAnchor);
+
+  // Steamed milk inside pitcher
+  const milkMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfffcf5,
+    roughness: 0.25,
+    clearcoat: 0.6,
+  });
+  const milkInsideMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.275, 28),
+    milkMat,
+  );
+  milkInsideMesh.rotation.x = -Math.PI / 2;
+  milkInsideMesh.position.y = 0.76;
+  bodyPivot.add(milkInsideMesh);
+
+  // Creamy milk stream mesh (added to scene independently so world orientation aligns between spout & cup)
+  const streamMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.046, 1, 16),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xfffdf6,
+      roughness: 0.16,
+      clearcoat: 0.75,
+      transparent: true,
+      opacity: 0.96,
+    }),
+  );
+  streamMesh.castShadow = castShadows;
+  streamMesh.visible = false;
+
+  group.visible = false;
+
+  return {
+    group,
+    bodyPivot,
+    spoutAnchor,
+    milkInsideMesh,
+    streamMesh,
+  };
+}
+

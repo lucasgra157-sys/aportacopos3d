@@ -41,8 +41,8 @@ interface ControlDockProps {
 }
 
 const PACE_OPTIONS: { id: PaceSpeed; label: string }[] = [
-  { id: 'slow', label: 'Lento' },
-  { id: 'normal', label: 'Normal' },
+  { id: 'slow', label: 'Lento (3 min)' },
+  { id: 'normal', label: 'Médio (1,5 min)' },
   { id: 'fast', label: 'Rápido' },
 ];
 

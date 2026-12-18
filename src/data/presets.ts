@@ -183,11 +183,35 @@ export const CUP_DESIGNS: CupDesignPreset[] = [
 
 export const PACE_DURATIONS: Record<
   PaceSpeed,
-  { animalInterval: number; pauseBetween: number; cupInterval: number }
+  {
+    animalInterval: number;
+    pauseBetween: number;
+    cupInterval: number;
+    pourDuration: number;
+    finaleHold: number;
+  }
 > = {
-  slow: { animalInterval: 1.15, pauseBetween: 1.3, cupInterval: 1.9 },
-  normal: { animalInterval: 0.72, pauseBetween: 0.9, cupInterval: 1.35 },
-  fast: { animalInterval: 0.45, pauseBetween: 0.55, cupInterval: 0.9 },
+  slow: {
+    animalInterval: 4.1,
+    pauseBetween: 3.2,
+    cupInterval: 5.1,
+    pourDuration: 11.4,
+    finaleHold: 8.5,
+  },
+  normal: {
+    animalInterval: 2.2,
+    pauseBetween: 2.0,
+    cupInterval: 2.8,
+    pourDuration: 6.2,
+    finaleHold: 5.5,
+  },
+  fast: {
+    animalInterval: 1.0,
+    pauseBetween: 1.0,
+    cupInterval: 1.5,
+    pourDuration: 3.2,
+    finaleHold: 3.5,
+  },
 };
 
 export const LATTE_ART_LIST: { id: LatteArtId; label: string }[] = [

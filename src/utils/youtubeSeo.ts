@@ -53,7 +53,7 @@ export function generateYouTubeSeoPackage(params: {
     `Qual Copo Cada ${spSingle} Vai Abraçar? Cores do Arco-Íris em 3D para Crianças!`,
   ];
 
-  // Build accurate chapter timestamps matching Choreography timing
+  // Build accurate chapter timestamps matching 4-phase Choreography timing
   let cursor = 0.25;
   const chapterLines: string[] = [`00:00 Início · Conheça os ${count} ${spPlural}!`];
   for (let i = 0; i < count; i++) {
@@ -64,23 +64,36 @@ export function generateYouTubeSeoPackage(params: {
   }
 
   chapterLines.push(
-    `${formatTimestamp(cursor)} Hora dos Copos Coloridos e Latte Art!`,
+    `${formatTimestamp(cursor)} Hora dos Copos Coloridos!`,
   );
   cursor += 0.35;
 
   for (let i = 0; i < count; i++) {
     chapterLines.push(
-      `${formatTimestamp(cursor)} Copo ${activeCups[i].title} (Café: ${activeLatte[i]})`,
+      `${formatTimestamp(cursor)} Copo ${activeCups[i].title}`,
     );
     cursor += timing.cupInterval;
   }
 
-  const finaleAt = cursor + 0.4;
+  // Wait for final cup drop landing (~0.65s) before milk pouring begins
+  cursor += 0.65;
   chapterLines.push(
-    `${formatTimestamp(finaleAt)} Grande Final · Todos os ${count} ${spPlural} abraçando seus copos!`,
+    `${formatTimestamp(cursor)} Hora do Leite Quentinho e Latte Art!`,
   );
 
-  const totalSecs = Math.ceil(finaleAt + 3.2);
+  for (let i = 0; i < count; i++) {
+    chapterLines.push(
+      `${formatTimestamp(cursor)} Leite e Desenho no Café: ${activeLatte[i]} (${activeCups[i].title})`,
+    );
+    cursor += timing.pourDuration;
+  }
+
+  const finaleAt = cursor;
+  chapterLines.push(
+    `${formatTimestamp(finaleAt)} Grande Final · Todos os ${count} ${spPlural} com seus cafés desenhados!`,
+  );
+
+  const totalSecs = Math.ceil(finaleAt + timing.finaleHold);
   const totalDurationLabel = formatTimestamp(totalSecs);
 
   const colorListLine = activeColors.map((c) => c.name).join(', ');
@@ -98,7 +111,7 @@ export function generateYouTubeSeoPackage(params: {
 
   const description = [
     `Venha aprender as cores do arco-íris e contar de 1 a ${count} com ${count} ${spPluralLower} de crochê super fofos em 3D!`,
-    `Neste vídeo educativo para crianças, cada ${spSingleLower} colorido chega na mesa cantando uma nota musical e depois recebe um copo com textura e desenho diferente — e até café com arte na espuma igual de cafeteria!`,
+    `Neste vídeo calmo e educativo para crianças, cada ${spSingleLower} colorido chega na mesa, recebe um copo com textura diferente e depois vê o leite quentinho ser derramado no café para formar desenhos lindos igual de cafeteria!`,
     '',
     `Cores deste episódio (${count} ${spPluralLower}):`,
     colorListLine,

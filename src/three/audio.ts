@@ -7,6 +7,7 @@ export class KidsAudioEngine {
   private musicTimer: number | null = null;
   private musicStep = 0;
   private muted = false;
+  private activePourSource: AudioBufferSourceNode | null = null;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -119,6 +120,90 @@ export class KidsAudioEngine {
     });
   }
 
+  stopPourSound() {
+    if (this.activePourSource) {
+      try {
+        this.activePourSource.stop();
+        this.activePourSource.disconnect();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+      this.activePourSource = null;
+    }
+  }
+
+  playMilkPour(durationSec: number) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    this.stopPourSound();
+
+    const dur = Math.max(1.2, Math.min(12, durationSec));
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * dur);
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+
+    // Soft pink-ish filtered noise for creamy liquid pour
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.95 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.02) * 1.8;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.9;
+
+    const now = ctx.currentTime;
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(1120, now + dur * 0.72);
+    filter.frequency.exponentialRampToValueAtTime(760, now + dur);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.25);
+    gain.gain.setValueAtTime(0.13, now + Math.max(0.3, dur - 0.35));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    src.onended = () => {
+      if (this.activePourSource === src) {
+        this.activePourSource = null;
+      }
+    };
+
+    src.start(now);
+    src.stop(now + dur + 0.02);
+    this.activePourSource = src;
+
+    // Gentle creamy milk bubbles
+    const bubbleCount = Math.min(6, Math.max(3, Math.floor(dur * 0.7)));
+    for (let i = 0; i < bubbleCount; i++) {
+      const delay = 0.35 + (i / bubbleCount) * (dur * 0.75);
+      const baseF = 360 + ((i * 110) % 280);
+      this.playTone(baseF, 0.09, 'sine', 0.045, delay, baseF * 1.45);
+    }
+  }
+
+  playLatteSparkle(index: number, baseMidi = 60) {
+    const offset = MAJOR_SCALE_OFFSETS[index % MAJOR_SCALE_OFFSETS.length];
+    const freq = this.midiToFreq(baseMidi + offset + 12);
+    this.playTone(freq, 0.24, 'sine', 0.16, 0);
+    this.playTone(freq * 1.25, 0.24, 'sine', 0.14, 0.08);
+    this.playTone(freq * 1.5, 0.34, 'triangle', 0.18, 0.16);
+  }
+
   startMusicLoop() {
     if (this.musicTimer !== null) return;
     this.ensureContext();
@@ -146,6 +231,7 @@ export class KidsAudioEngine {
   }
 
   dispose() {
+    this.stopPourSound();
     this.stopMusicLoop();
     if (this.ctx) {
       void this.ctx.close();

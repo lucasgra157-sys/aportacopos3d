@@ -13,7 +13,7 @@ import type {
 const INITIAL_STATE: StudioState = {
   species: 'sapo',
   count: 8,
-  pace: 'normal',
+  pace: 'slow',
   yarnTone: 'vivid',
   phase: 'adding-animals',
   isPlaying: true,
@@ -22,6 +22,7 @@ const INITIAL_STATE: StudioState = {
   showCaptions: true,
   animalsShown: 0,
   cupsShown: 0,
+  lattesDone: 0,
   activeIndex: -1,
   caption: null,
 };
@@ -147,17 +148,21 @@ export default function App() {
       />
 
       {/* Minimal top-left studio header (no backdrop-filter, no pill clusters) */}
-      <header className="fixed top-4 left-4 z-10 pointer-events-none max-w-[min(360px,calc(100vw-32px))] bg-[#fff8ec]/92 border border-[#e2cfaf] rounded-2xl px-4 py-2.5 shadow-sm">
+      <header className="fixed top-4 left-4 z-10 pointer-events-none max-w-[min(420px,calc(100vw-32px))] bg-[#fff8ec]/92 border border-[#e2cfaf] rounded-2xl px-4 py-2.5 shadow-sm">
         <h1 className="font-display text-lg sm:text-xl font-bold text-[#3b2a1c] leading-tight">
           Bichinhos de Crochê · Vídeo Kids
         </h1>
-        <div className="mt-0.5 flex items-center gap-2 text-xs font-semibold text-[#6d5640] tabular-nums">
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#6d5640] tabular-nums">
           <span>
             {state.animalsShown}/{state.count} {speciesMeta.plural}
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            {state.cupsShown}/{state.count} copos únicos
+            {state.cupsShown}/{state.count} copos
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {state.lattesDone}/{state.count} cafés
           </span>
           {state.isRecording && (
             <>
